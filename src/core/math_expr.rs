@@ -1,6 +1,5 @@
-use std::collections::VecDeque;
-.unwrap()
 use super::unicode_string::UnicodeString;
+use std::collections::VecDeque;
 
 #[derive(Clone)]
 pub enum SurroundType {

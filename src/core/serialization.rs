@@ -223,7 +223,7 @@ impl MathExpr {
             } => {
                 let mut exprs_iter = expressions.iter();
                 if let Some(&ref first) = exprs_iter.next() {
-                    exprs_iter.fold(first.serialize(), move |mut acc, expr| {
+                    exprs_iter.fold(first.serialize(), |mut acc, expr| {
                         if let Some(sep) = separator {
                             acc.push_right(sep);
                         }
