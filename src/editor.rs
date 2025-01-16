@@ -1,15 +1,16 @@
 use std::{
-    borrow::BorrowMut,
+    borrow::{Borrow, BorrowMut},
     cell::{Ref, RefCell, RefMut},
     ops::Deref,
     pin::Pin,
+    rc::{Rc, Weak},
 };
 
-use crate::core::MathExpr;
+use crate::core::{MathExpr, MathExprNode, Operator, UnicodeString};
 
 pub struct Editor {
-    expression: Option<MathExpr>,
-    // cursor_pos_chain: Vec<RefMut<'a, MathExpr>>,
+    expression: Rc<MathExprNode>,
+    cursor: Weak<MathExprNode>,
 }
 
 pub enum CursorDirection {
@@ -21,75 +22,55 @@ pub enum CursorDirection {
 
 impl std::fmt::Display for Editor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.expression.as_ref().unwrap().serialize().fmt(f)
+        self.expression.clone().serialize().fmt(f)
     }
 }
 
 impl Editor {
     // pub fn new() -> Self {}
-    pub fn open(expr: MathExpr) -> Self {
-        let editor = Self {
-            expression: Some(expr),
-            // cursor_pos_chain: vec![],
-        };
-        // editor.cursor_pos_chain.push(editor.expression.borrow_mut());
-        editor
+    pub fn open(expr: Rc<MathExprNode>) -> Self {
+        Self {
+            cursor: Rc::downgrade(&expr),
+            expression: expr,
+        }
     }
     pub fn remove_back(&mut self) {
-        self.expression = Some(match self.expression.take().unwrap() {
-            MathExpr::Fraction(top, _) => *top,
+        let new = match self.cursor.upgrade().unwrap().expr_type.clone() {
             MathExpr::Literal(_) => MathExpr::Blank,
-            MathExpr::Power { expr, .. } => *expr,
-            MathExpr::Negation(expr) => *expr,
             MathExpr::Blank => MathExpr::Blank,
-            MathExpr::Series {
-                mut expressions,
-                separator,
-            } => match expressions.len() {
-                0 => MathExpr::Blank,
-                1 | 2 => expressions.remove(0),
-                _ => {
-                    expressions.pop();
-                    MathExpr::Series {
-                        expressions,
-                        separator,
-                    }
-                }
-            },
-            MathExpr::Surround(expr, _) => *expr,
-            MathExpr::Integral(expr) => *expr,
-            MathExpr::Cursor(expr) => *expr,
-        });
+            MathExpr::Binary(ref_cell, operator, ref_cell1) => todo!(),
+            MathExpr::Unary(unary_opeartor, ref_cell) => todo!(),
+        };
+        let parent = self.cursor.upgrade().unwrap().parent.clone();
+        *self.cursor.upgrade().as_mut().unwrap() = Rc::new(MathExprNode::new(new, Some(parent)));
     }
-    pub fn divide(&mut self) {
-        self.expression = Some(MathExpr::Fraction(
-            Box::new(self.expression.take().unwrap()),
-            Box::new(MathExpr::Blank),
-        ));
+    pub fn insert(&mut self, input: &str) {
+        let replace = match &mut Rc::make_mut(&mut self.cursor.upgrade().unwrap()).expr_type {
+            MathExpr::Literal(unicode_string) => unicode_string.push_str(&input.into()),
+            MathExpr::Blank => {
+                Rc::make_mut(&mut self.cursor.upgrade().unwrap()).expr_type =
+                    MathExpr::Literal(input.into())
+            }
+            _ => (),
+        };
     }
-    // pub fn move_cursor(&mut self, dir: CursorDirection) {
-    //     self.cursor_pos_chain.pop();
-    //     if let Some(&mut last) = self.cursor_pos_chain.last_mut() {
-    //         match last {
-    //             MathExpr::Fraction(top, _) => match dir {
-    //                 CursorDirection::Right => todo!(),
-    //                 CursorDirection::Left => todo!(),
-    //                 CursorDirection::Up => todo!(),
-    //                 CursorDirection::Down => todo!(),
-    //             },
-    //             MathExpr::Literal(_) => todo!(),
-    //             MathExpr::Power { expr, power } => todo!(),
-    //             MathExpr::Negation(_) => todo!(),
-    //             MathExpr::Blank => todo!(),
-    //             MathExpr::Series {
-    //                 expressions,
-    //                 separator,
-    //             } => todo!(),
-    //             MathExpr::Surround(_, _) => todo!(),
-    //             MathExpr::Integral(_) => todo!(),
-    //             MathExpr::Cursor(_) => todo!(),
-    //         }
-    //         *last = MathExpr::Cursor(Box::new(*last))
-    //     }
-    // }
+    pub fn divide(&mut self) {}
+
+    pub fn move_cursor(&mut self, dir: CursorDirection) {
+        // match self.cursor.upgrade().unwrap().expr_type {
+        //     MathExpr::Binary(top, _, bottom) => match dir {
+        //         CursorDirection::Right | CursorDirection::Left => {
+        //             *Rc::make_mut(&mut self.cursor.upgrade().unwrap()) =
+        //                 *self.cursor.upgrade().unwrap().parent.upgrade().unwrap();
+        //         }
+        //         CursorDirection::Up => {
+        //             *Rc::make_mut(&mut self.cursor.upgrade().unwrap()) = *top;
+        //         }
+        //         CursorDirection::Down => {
+        //             *Rc::make_mut(&mut self.cursor.upgrade().unwrap()) = *bottom;
+        //         }
+        //     },
+        //     MathExpr::Literal(_) => todo!(),
+        //     MathExpr::Blank => todo!(),
+    }
 }

@@ -4,13 +4,15 @@ use std::{
 };
 
 use super::{
-    math_expr::BoxStyle, unicode_string::UnicodeString, MathExpr, MathString, SurroundType,
+    math_expr::{BoxStyle, MathExpr, Operator, UnaryOpeartor},
+    unicode_string::UnicodeString,
+    MathExprNode, MathString, SurroundType,
 };
 
 impl Display for MathString {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.lines.iter().try_for_each(|line| {
-            line.fmt(f)?;
+            Display::fmt(&line, f)?;
             write!(f, "\n\r")
         })
     }
@@ -33,7 +35,7 @@ impl Into<MathString> for &'static str {
 trait MultiLineString {
     fn height(&self) -> usize;
     fn max_width(&self) -> usize;
-    fn iter_lines(&self) -> impl Iterator<Item = &UnicodeString>;
+    fn iter_lines(self) -> impl Iterator<Item = UnicodeString>;
 }
 
 impl MultiLineString for MathString {
@@ -45,24 +47,23 @@ impl MultiLineString for MathString {
         self.lines.iter().map(|l| l.len()).max().unwrap_or(0)
         // self.lines.get(0).map_or(0, |l| l.chars().count())
     }
-    fn iter_lines(&self) -> impl Iterator<Item = &UnicodeString> {
-        self.lines.iter()
+    fn iter_lines(self) -> impl Iterator<Item = UnicodeString> {
+        self.lines.into_iter()
     }
 }
 
-// impl MultiLineString for &'static str {
-//     fn total_height(&self) -> usize {
-//         1
-//     }
+impl MultiLineString for &'static str {
+    fn height(&self) -> usize {
+        1
+    }
+    fn max_width(&self) -> usize {
+        self.chars().count()
+    }
 
-//     fn max_width(&self) -> usize {
-//         self.chars().count()
-//     }
-
-//     fn iter_lines(&self) -> impl Iterator<Item = &str> {
-//         std::iter::once(*self)
-//     }
-// }
+    fn iter_lines(self) -> impl Iterator<Item = UnicodeString> {
+        std::iter::once(UnicodeString::from(self))
+    }
+}
 
 impl MathString {
     fn align_lines(&mut self) {
@@ -79,7 +80,7 @@ impl MathString {
             expr_height: 1,
         }
     }
-    fn push_right(&mut self, extension: &MathString) {
+    fn push_right(&mut self, extension: impl MultiLineString) -> &mut Self {
         // adjust height to match with extension
         let blank_fill = UnicodeString::repeat(' ', self.max_width());
         while self.height() < extension.height() {
@@ -104,17 +105,21 @@ impl MathString {
             .iter_mut()
             .skip(position)
             .zip(extension.iter_lines())
-            .for_each(|(rhs, ext)| rhs.back_padd_to(max_width_before).push_str(ext));
+            .for_each(|(rhs, ext)| rhs.back_padd_to(max_width_before).push_str(&ext));
 
         // adjust width
         // self.expr_width += extension.max_width();
+        return self;
     }
 
-    pub fn push_super(&mut self, expr: &UnicodeString) {
+    pub fn push_super(&mut self, expr: &MathString) {
+        if expr.height() > 1 {
+            unimplemented!("power can't be a multiline mathstring yet")
+        }
         if self.expr_height == 1 {
             const NUMERIC_SUPERSCRIPT: [char; 10] =
                 ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
-            let try_superscript = expr
+            let try_superscript = expr.lines[0]
                 .chars()
                 .map(|c| c.to_digit(10).map(|n| NUMERIC_SUPERSCRIPT[n as usize]))
                 .collect::<Option<UnicodeString>>();
@@ -182,10 +187,16 @@ impl MathString {
     }
 }
 
+impl MathExprNode {
+    pub fn serialize(&self) -> MathString {
+        self.expr_type.serialize()
+    }
+}
+
 impl MathExpr {
     pub fn serialize(&self) -> MathString {
-        let str = match self {
-            MathExpr::Fraction(nominator, denominator) => {
+        let str = match &self {
+            MathExpr::Binary(nominator, Operator::Fraction, denominator) => {
                 let mut nominator_str = nominator.serialize();
                 let mut denominator_str = denominator.serialize();
                 if nominator_str.max_width() < denominator_str.max_width() {
@@ -202,40 +213,63 @@ impl MathExpr {
                 nominator_str.lines.extend(denominator_str.lines);
                 nominator_str
             }
-            MathExpr::Literal(literal) => MathString::single_line(literal.clone()),
-            MathExpr::Power { expr, power } => {
+            MathExpr::Binary(expr, Operator::Integral, respect_to) => {
                 let mut expr_str = expr.serialize();
-                if !matches!(**expr, MathExpr::Literal(_)) {
+                const ITEGRAL_STYLE: BoxStyle = BoxStyle {
+                    single_left: '∫',
+                    single_right: ' ',
+                    border_left: '⎮',
+                    border_right: ' ',
+                    top_left: '⌠',
+                    bottom_left: '⌡',
+                    top_right: ' ',
+                    bottom_right: ' ',
+                };
+                expr_str.draw_box(&ITEGRAL_STYLE);
+                expr_str.push_right("d");
+                expr_str.push_right(respect_to.serialize());
+                expr_str
+            }
+            MathExpr::Literal(literal) => MathString::single_line(literal.clone()),
+            MathExpr::Binary(expr, Operator::Power, power) => {
+                let mut expr_str = expr.serialize();
+                if !matches!(expr.expr_type, MathExpr::Literal(_)) {
                     expr_str.add_brackets();
                 }
-                expr_str.push_super(power);
+                expr_str.push_super(&power.serialize());
                 return expr_str;
             }
-            MathExpr::Negation(expr) => {
+            MathExpr::Unary(UnaryOpeartor::Negation, expr) => {
                 let mut serialized = MathString::single_line("-".into());
-                serialized.push_right(&expr.serialize());
+                serialized.push_right(expr.serialize());
                 serialized
             }
             MathExpr::Blank => MathString::single_line("_".into()),
-            MathExpr::Series {
-                expressions,
-                separator,
-            } => {
-                let mut exprs_iter = expressions.iter();
-                if let Some(&ref first) = exprs_iter.next() {
-                    exprs_iter.fold(first.serialize(), |mut acc, expr| {
-                        if let Some(sep) = separator {
-                            acc.push_right(sep);
-                        }
-                        acc.push_right(&expr.serialize());
-                        acc
-                    })
-                } else {
-                    MathString::default()
-                }
+            MathExpr::Binary(left, operator, right) => {
+                let mut left_str = left.serialize();
+                let right_str = right.serialize();
+                match operator {
+                    Operator::Plus => left_str.push_right("+"),
+                    Operator::Minus => left_str.push_right("-"),
+                    Operator::Division => left_str.push_right("/"),
+                    Operator::Mult => left_str.push_right("*"),
+                    _ => panic!(""),
+                };
+                left_str.push_right(right_str);
+                left_str
+                // if let Some(&ref first) = exprs_iter.next() {
+                //     exprs_iter.fold(first.serialize(), |mut acc, expr| {
+                //         if let Some(sep) = separator {
+                //             acc.push_right(&sep);
+                //         }
+                //         acc.push_right(&expr.serialize());
+                //         acc
+                //     })
+                // } else {
+                //     MathString::default()
+                // }
             }
-            MathExpr::Integral(_) => todo!(),
-            MathExpr::Surround(expr, surround) => match surround {
+            MathExpr::Unary(UnaryOpeartor::Surround(surround), expr) => match surround {
                 SurroundType::RoundBrackets => {
                     const STYLE: BoxStyle = BoxStyle {
                         single_left: '(',
@@ -257,7 +291,6 @@ impl MathExpr {
                 SurroundType::Pipes => todo!(),
                 SurroundType::DoublePipes => todo!(),
             },
-            MathExpr::Cursor(_) => todo!(),
         };
         // println!("{:?}", str);
         str

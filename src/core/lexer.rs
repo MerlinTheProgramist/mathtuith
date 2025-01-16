@@ -8,7 +8,7 @@
 pub enum TokenType {
     // single character tokens:
     LeftParen, RightParen, LeftBrace, RightBrace, LeftCurlyBracket, RightCurlyBracket,
-    Comma, Dot, Minus, Plus, Hat, Slash, Star, Equal,
+    Comma, Dot, Minus, Plus, Hat, Slash, Star, Equal, Cursor,
 
     // one or two character tokens:
     Greater, GreaterEqual, Less, LessEqual,
@@ -17,9 +17,30 @@ pub enum TokenType {
     Identifier(String), Number(f32),
 
     // keywords
-    Sin, Cos, Tan, Ctg, Integral,
+    Integral,
+}
 
-    EOF
+impl TokenType {
+    pub fn is_any_left_parenthesis(&self) -> bool {
+        matches!(
+            self,
+            TokenType::LeftParen | TokenType::LeftBrace | TokenType::LeftCurlyBracket
+        )
+    }
+    pub fn is_matching_paren(&self, other: &Self) -> bool {
+        self.get_maching_paren().is_some_and(|p| p == *other)
+    }
+    pub fn get_maching_paren(&self) -> Option<Self> {
+        match self {
+            Self::LeftParen => Some(Self::RightParen),
+            Self::RightParen => Some(Self::LeftParen),
+            Self::LeftBrace => Some(Self::RightBrace),
+            Self::RightBrace => Some(Self::LeftBrace),
+            Self::LeftCurlyBracket => Some(Self::RightCurlyBracket),
+            Self::RightCurlyBracket => Some(Self::LeftCurlyBracket),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Eq, PartialEq)]
@@ -37,6 +58,16 @@ impl std::fmt::Debug for LexerError {
         )
     }
 }
+impl std::fmt::Display for LexerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "LexerError: \"{}\" at position {}.",
+            self.message, self.pos
+        )
+    }
+}
+impl std::error::Error for LexerError {}
 
 pub struct Lexer {
     source: String,
@@ -92,6 +123,7 @@ impl Lexer {
             '/' => Slash,
             '*' => Star,
             '=' => Equal,
+            '|' => Cursor,
 
             '>' => {
                 if self.next_eq('=') {
@@ -118,7 +150,7 @@ impl Lexer {
                     self.identifier()
                 } else {
                     return Err(LexerError {
-                        message: "unexpected token".to_string(),
+                        message: format!("unexpected character \'{}\'", c),
                         pos: self.current,
                     });
                 }
@@ -132,7 +164,6 @@ impl Lexer {
             self.scan_token(c)?;
             self.start = self.current;
         }
-        self.tokens.push(TokenType::EOF);
         Ok(self.tokens)
     }
 
@@ -160,9 +191,6 @@ impl Lexer {
     fn keywords(s: &str) -> Option<TokenType> {
         use TokenType::*;
         Some(match s.to_lowercase().as_str() {
-            "sin" => Sin,
-            "cos" => Cos,
-            "tan" => Tan,
             "int" => Integral,
             _ => return None,
         })
@@ -186,9 +214,8 @@ mod tests {
                 Identifier("b".to_owned()),
                 RightParen,
                 Slash,
-                Cos,
+                Identifier("Cos".to_owned()),
                 Identifier("c".to_owned()),
-                EOF
             ])
         );
     }

@@ -11,6 +11,11 @@ impl std::fmt::Display for UnicodeString {
         self.str.fmt(f) // this works with fill, and other formatting options
     }
 }
+impl std::fmt::Debug for UnicodeString {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.str.fmt(f)
+    }
+}
 
 impl From<&str> for UnicodeString {
     fn from(value: &str) -> Self {
