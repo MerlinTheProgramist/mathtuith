@@ -9,3 +9,6 @@ beautiful math right in your terminal
 ## What it isn't?  
 - calculator
 - sat solver
+
+# Conventions 
+- everytime cursor is in non literal expr, then its acctually in the beggining of the underlying epxression

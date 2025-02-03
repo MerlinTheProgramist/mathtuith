@@ -221,7 +221,6 @@ mod tests {
     }
     #[test]
     fn error() {
-        use TokenType::*;
         let lexer = Lexer::new("(a + b) / &".to_owned());
         assert!(lexer.scan_tokens().is_err());
     }

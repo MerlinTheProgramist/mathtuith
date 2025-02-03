@@ -1,13 +1,13 @@
-use std::{error::Error, rc::Rc};
+use std::error::Error;
 
-use crate::core::{Operator, UnaryOpeartor};
+use crate::core::Operator;
 
-use super::{lexer::TokenType, math_expr::MathExpr, MathExprNode};
+use super::{lexer::TokenType, math_expr::MathExpr};
 
 pub struct Parser {
     tokens: Vec<TokenType>,
     current: usize,
-    stack: Vec<Rc<MathExprNode>>,
+    stack: Vec<Box<MathExpr>>,
 }
 impl Parser {
     pub fn new(tokens: Vec<TokenType>) -> Parser {
@@ -27,11 +27,13 @@ impl Parser {
         return false;
     }
 
-    pub fn parse(&mut self) -> Result<Rc<MathExprNode>, Box<dyn Error>> {
+    pub fn parse(&mut self) -> Result<Box<MathExpr>, Box<dyn Error>> {
         while let Some(token) = self.advance() {
             let new = match token {
                 TokenType::Identifier(ident) => match ident.as_ref() {
-                    "int" => MathExprNode::new_binary(self.pop_stack(), self.pop_stack()),
+                    "int" => {
+                        MathExpr::Binary(self.pop_stack(), Operator::Integral, self.pop_stack())
+                    }
                     _ => MathExpr::Literal(ident.clone().into()).into(),
                 },
                 TokenType::Number(num) => MathExpr::Literal(num.to_string().into()).into(),
@@ -39,12 +41,22 @@ impl Parser {
                 TokenType::Dot => todo!(),
                 TokenType::Minus => {
                     let second = self.pop_stack();
-                    MathExpr::Binary(self.pop_stack(), Operator::Minus, second).into()
+                    MathExpr::List(vec![
+                        self.pop_stack(),
+                        Box::new(MathExpr::Literal("-".into())),
+                        second,
+                    ])
+                    .into()
                 }
 
                 TokenType::Plus => {
                     let second = self.pop_stack();
-                    MathExpr::Binary(self.pop_stack(), Operator::Plus, second).into()
+                    MathExpr::List(vec![
+                        self.pop_stack(),
+                        Box::new(MathExpr::Literal("+".into())),
+                        second,
+                    ])
+                    .into()
                 }
 
                 TokenType::Hat => {
@@ -58,7 +70,12 @@ impl Parser {
                 TokenType::Cursor => MathExpr::Literal("|".into()).into(),
                 TokenType::Star => {
                     let second = self.pop_stack();
-                    MathExpr::Binary(self.pop_stack(), Operator::Mult, second).into()
+                    MathExpr::List(vec![
+                        self.pop_stack(),
+                        Box::new(MathExpr::Literal("*".into())),
+                        second,
+                    ])
+                    .into()
                 }
                 TokenType::Equal => todo!(),
                 TokenType::Greater => todo!(),
@@ -70,7 +87,7 @@ impl Parser {
                 }
                 _ => panic!(),
             };
-            self.stack.push(new);
+            self.stack.push(Box::new(new));
         }
         // dbg!(&stack);
         Ok(self.stack.pop().unwrap())
@@ -102,7 +119,7 @@ impl Parser {
         self.tokens.get(self.current)
     }
 
-    fn pop_stack(&mut self) -> Rc<MathExprNode> {
+    fn pop_stack(&mut self) -> Box<MathExpr> {
         self.stack.pop().unwrap_or(MathExpr::Blank.into())
     }
 

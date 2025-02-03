@@ -1,26 +1,20 @@
-#![feature(box_into_inner)]
+#![feature(box_into_inner, let_chains, assert_matches, box_patterns, random)]
 mod core;
 use core::{to_polish, Lexer, Parser};
-use core::{MathExprNode, MathString, SurroundType, UnicodeString};
 
 mod editor;
 use editor::Editor;
 
-use std::io;
 use std::io::Write;
-use std::thread;
-use std::time;
 
 use termion;
 use termion::input::TermRead;
 use termion::raw::IntoRawMode;
+
+use env_logger;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // let expression = MathExpr::None;
-    // for line in io::stdin().lines() {
-    //     match line? {
-    //         _ => panic!("unknonw symbol"),
-    //     }
-    // }
+    env_logger::init();
 
     // let mut expr = MathExpr::Fraction(
     //     Box::new(MathExpr::new(ExprType::Surround(
@@ -54,47 +48,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let polish_tokens = to_polish(tokens);
     // writeln!(stdout, "{:?}\n\r", &polish_tokens)?;
     let expr = Parser::new(polish_tokens).parse()?;
-    let mut editor = Editor::open(expr.clone());
+    let mut editor = Editor::open(expr);
 
     let mut stdout = std::io::stdout().into_raw_mode().unwrap();
     let stdin = std::io::stdin();
 
+    write!(stdout, "\r{}\n\r", editor)?;
+
     for input in stdin.keys() {
+        // write!(stdout, "{}", termion::clear::All)?;
         if let Ok(key) = input {
             match key {
                 termion::event::Key::Char('q') => break,
-                termion::event::Key::Backspace => {
-                    editor.remove_back();
+                _ => {
+                    editor.handle_input(key);
                 }
-                termion::event::Key::Char(c) => {
-                    let mut buf: [u8; 4] = [0; 4];
-                    editor.insert(c.encode_utf8(&mut buf));
-                }
-                termion::event::Key::Left => {
-                    editor.move_cursor(editor::CursorDirection::Left);
-                }
-                termion::event::Key::Right => {
-                    editor.move_cursor(editor::CursorDirection::Right);
-                }
-                termion::event::Key::Up => {
-                    editor.move_cursor(editor::CursorDirection::Up);
-                }
-                termion::event::Key::Down => {
-                    editor.move_cursor(editor::CursorDirection::Down);
-                }
-
-                _ => continue,
             }
         }
 
-        write!(stdout, "{:?}\n\r", expr)?;
-        stdout.flush()?;
+        write!(stdout, "\n\r\n\r")?;
+        write!(stdout, "{:?}\n\r", editor.ast)?;
 
-        writeln!(stdout)?;
-        let str = expr.serialize();
+        // writeln!(stdout)?;
+        // let str = expr.serialize();
 
         write!(stdout, "{}\n\r", editor)?;
-        stdout.flush()?;
         // editor.replace_range(cursor_pos..cursor_pos + 1, "");
     }
 

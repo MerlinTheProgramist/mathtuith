@@ -1,6 +1,6 @@
 use std::{ops::Index, str::FromStr};
 
-use super::{lexer::TokenType, MathExpr, MathExprNode};
+use super::{lexer::TokenType, MathExpr};
 
 use TokenType::*;
 pub fn to_polish(tokens: Vec<TokenType>) -> Vec<TokenType> {
