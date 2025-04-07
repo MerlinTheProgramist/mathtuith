@@ -1,4 +1,4 @@
-# Mathtuih 
+# Mathtuih (WIP)
 beautiful math right in your terminal
 
 ## What is it?  
